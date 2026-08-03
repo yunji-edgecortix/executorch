@@ -1319,6 +1319,14 @@ def _get_output_filename(
         return f"{output_dir}/{modelname}.pte"
 
 
+def make_inputs(seq_len: int):
+    print("export_llama_lib: make example input with length: ", seq_len)
+    tokens = torch.zeros((1, seq_len), dtype=torch.long)
+    d = {}
+    d["input_pos"] = torch.arange(seq_len, dtype=torch.long).unsqueeze(0)
+    return (tokens, d)
+
+
 def _export_llama_multimethod(llm_config: LlmConfig) -> LLMEdgeManager:
     """
     Export multiple methods (base + LoRA variants) to a single .pte file.
@@ -1365,13 +1373,39 @@ def _export_llama_multimethod(llm_config: LlmConfig) -> LLMEdgeManager:
         method_config.multimethod.methods = []
 
         # Load and prepare model for this method
+        # NOTE: Approach 0: Modify _prepare_for_llama_export -> _load_llama_model -> model.py
         builder = _prepare_for_llama_export(method_config)
+
+        # # NOTE: Approach 1: Modify when create builder.
+        # # set llm_config's example_inputs with given size and create buider with it.
+        # # => Doesn't work, will be overwritten in model.py
+        # llm_config.example_inputs = make_inputs(method.export_seq_len)
+        # builder = _prepare_for_llama_export(llm_config)
+
         builder = builder.export()
         builder.run_canonical_optimizations()
 
         # Get the exported program
         exported_program = builder._export(builder.pre_autograd_graph_module)
         method_to_program[method.method_name] = exported_program
+        # NOTE: Approach 2: Modify builder's export function in builder.py
+        # => Doesn't work, same broadcasting shape mismatch error
+
+        # # NOTE: Approach 3: Modify when export.
+        # # => Doesn't work, input shape is already decided/fixed in builder.model
+        # # err msg: torch._dynamo.exc.TorchRuntimeError: RuntimeError when making fake tensor call
+        # #   Explanation: Dynamo failed to run FX node with fake tensors: call_function <built-in function mul>(*(FakeTensor(...,
+        # #   size=(1, seq, 16, 128)), FakeTensor(..., size=(1, 1, seq, 128))), **{}): got RuntimeError('Attempting to broadcast a di
+        # #   mension of length seq at -2! Mismatching argument at index 1 had torch.Size([1, 1, seq, 128]); but expected shape shoul
+        # #   d be broadcastable to [1, seq, 16, 128]')
+        # torch.compiler.set_stance("force_eager")
+        # method_to_program: Dict[str, ExportedProgram] = {}
+        # for method in llm_config.multimethod.methods:
+        #     example_inputs = make_inputs(method.export_seq_len)
+        #     with torch.no_grad():
+        #         method_to_program[method.method_name] = torch.export.export(
+        #                 builder.model, example_inputs, strict=True
+        #         )
 
         if first_builder is None:
             first_builder = builder
@@ -1390,6 +1424,9 @@ def _export_llama_multimethod(llm_config: LlmConfig) -> LLMEdgeManager:
         constant_methods=first_builder.metadata,
         generate_etrecord=llm_config.debug.generate_etrecord,
     )
+    # NOTE: Approach4: use builder.to_edge_transform_and_lower and put multimethod export code inside.
+    # Doesn't work => return class is different
+    # edge_manager = builder.to_edge_transform_and_lower(partitioners)
 
     # Convert to executorch and save
     first_builder.edge_manager = edge_manager
@@ -1608,6 +1645,10 @@ def _load_llama_model(llm_config: LlmConfig) -> "LLMEdgeManager":
     else:
         raise ValueError(f"{modelname} is not a valid Llama model.")
 
+    print(
+        f"Config: module={module_name}, max_seq_length={llm_config.export.max_seq_length}, max_context_length={llm_config.export.max_context_length}"
+    )
+
     (
         model,
         example_inputs,
@@ -1618,6 +1659,13 @@ def _load_llama_model(llm_config: LlmConfig) -> "LLMEdgeManager":
         model_class_name,
         llm_config=llm_config,
     )
+
+    print("Model Loaded:")
+    print("  * example inputs: ", example_inputs)
+    print(
+        f"  * model info: max_seq_length={model.max_seq_len}, max_context_len={model.max_context_len}"
+    )
+
     # Convert dtype override string to actual type.
     dtype_override = DType[llm_config.model.dtype_override.value]
 

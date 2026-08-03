@@ -44,6 +44,10 @@ from omegaconf import OmegaConf
 cs = ConfigStore.instance()
 cs.store(name="llm_config", node=LlmConfig)
 
+import torch
+
+torch.compiler.set_stance("force_eager")
+
 
 def parse_config_arg() -> Tuple[str, List[Any]]:
     parser = argparse.ArgumentParser(add_help=True)

@@ -24,6 +24,14 @@ from torchao.utils import TorchAOBaseTensor
 from ..model_base import EagerModelBase
 
 
+def make_inputs(seq_len: int):
+    print("llama/model.py: make example input with length: ", seq_len)
+    tokens = torch.zeros((1, seq_len), dtype=torch.long)
+    d = {}
+    d["input_pos"] = torch.arange(seq_len, dtype=torch.long).unsqueeze(0)
+    return (tokens, d)
+
+
 class Llama2Model(EagerModelBase):
     def __init__(self, llm_config: Optional[LlmConfig] = None):
         self.llm_config = llm_config if llm_config else LlmConfig()
@@ -283,8 +291,12 @@ class Llama2Model(EagerModelBase):
 
     def get_example_inputs(self):
         if self.use_kv_cache:
+            print("  get_example_inputs: use_kv_cache=True")
+            # return make_inputs(128)
             return self.get_example_inputs_kvcache_sdpa()
         else:
+            print("  get_example_inputs: use_kv_cache=False")
+            # return make_inputs(128)
             return (
                 torch.tensor(
                     [[1, 2, 3]], dtype=torch.long
@@ -294,11 +306,13 @@ class Llama2Model(EagerModelBase):
     # assumption is the custom op doesnt support dynamic shape right now. It might but its untested so lets first get static shape working
     def get_example_inputs_kvcache_sdpa(self):
         if self.enable_dynamic_shape:
+            print("  get_example_inputs_kvcache_sdpa: enable_dynamic_shape=True")
             return (
                 torch.tensor([[2, 3, 4]], dtype=torch.long),
                 {"input_pos": torch.tensor([0], dtype=torch.long)},
             )
         else:
+            print("  get_example_inputs_kvcache_sdpa: enable_dynamic_shape=False")
             return (
                 torch.tensor(
                     [[1]], dtype=torch.long

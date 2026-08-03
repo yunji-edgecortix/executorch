@@ -191,7 +191,8 @@ class LLMEdgeManager:
 
         if self.verbose:
             logging.info(f"Applied source transforms: {transforms}")
-        logging.info(f"Model after source transforms: {self.model}")
+        # TODO: revert, too verbose
+        # logging.info(f"Model after source transforms: {self.model}")
         return self
 
     def _get_dynamic_shape(self) -> Any:
@@ -216,13 +217,17 @@ class LLMEdgeManager:
             logging.info(f"inputs: {self.example_inputs}")
             logging.info(f"kwargs: {self.example_kwarg_inputs}")
             logging.info(f"dynamic shapes: {dynamic_shape}")
-            exported_module = export(
-                self.model if not module else module,
-                self.example_inputs,
-                kwargs=self.example_kwarg_inputs,
-                dynamic_shapes=dynamic_shape,
-                strict=True,
+            # TODO: To disable dynamic shapes
+            exported_module = torch.export.export(
+                self.model, self.example_inputs, strict=True
             )
+            # exported_module = export(
+            #     self.model if not module else module,
+            #     self.example_inputs,
+            #     kwargs=self.example_kwarg_inputs,
+            #     dynamic_shapes=dynamic_shape,
+            #     strict=True,
+            # )
             # Functionalize the graph, and decompose subclasses from torchao quantize.
             exported_module = exported_module.run_decompositions({})
         return exported_module
@@ -467,7 +472,8 @@ class LLMEdgeManager:
             transform_passes=transform_passes,
             partitioner=partitioners,
             compile_config=edge_config,
-            constant_methods=self.metadata,
+            # TODO: for debugging, not necessary
+            # constant_methods=self.metadata,
             generate_etrecord=self.generate_etrecord,
         )
         if self.verbose:
