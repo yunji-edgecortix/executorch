@@ -220,7 +220,7 @@ class LLMEdgeManager:
                 self.model if not module else module,
                 self.example_inputs,
                 kwargs=self.example_kwarg_inputs,
-                dynamic_shapes=dynamic_shape,
+                # dynamic_shapes=dynamic_shape,
                 strict=True,
             )
             # Functionalize the graph, and decompose subclasses from torchao quantize.
@@ -514,7 +514,7 @@ class LLMEdgeManager:
             transform_passes=transform_passes,
             partitioner=partitioners,
             compile_config=edge_config,
-            constant_methods=self.metadata,
+            # constant_methods=self.metadata,
             generate_etrecord=self.generate_etrecord,
         )
         if self.verbose:
